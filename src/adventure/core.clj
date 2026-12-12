@@ -2,14 +2,6 @@
   (:require [clojure.string :as str]
             [clojure.core.match :refer [match]]))
 
-;; # Adventure
-;;
-;; A starting point for the adventure project.  This runs as-is: you can walk
-;; between the two rooms and quit.  Everything else is up to you.
-;; See adventure.md for the requirements.
-
-;; # The world
-
 ;; room id [North, East, South, West]
 (def maze {0  [15 1 5 4]     1 [16 2 6 0]     2 [17 3 7 1]     3 [18 4 8 2]
            4  [19 0 9 3]     5 [0 6 10 9]     6 [1 7 11 5]     7 [2 8 12 6]
@@ -60,16 +52,12 @@
    :throne-room {:title "in a room with a large throne" :contents #{}
                  :desc "A massive throne sits against the far wall, surrounded by empty space. Its worn surface suggests something occupied it for a very long time."}})
 
-;; assigns each room to the maze randomly
-;; lookup with (base-rooms (room-keys 0))
-;; => {:title "in an old attic" :contents #{} :desc "..."}
-
 (def room-keys (shuffle (keys base-rooms)))
 
 (defn rand-unique
-    [max exclude]
-    (let [pick (rand-int max)]
-        (if (exclude pick) (rand-unique max exclude) pick)))
+  [max exclude]
+  (let [pick (rand-int max)]
+    (if (exclude pick) (rand-unique max exclude) pick)))
 
 (defn build-rooms []
   (into {}
@@ -84,133 +72,318 @@
 
 (def init-items
   (merge
-    (into {} (for [i (range 1 7)]
-               [(keyword (str "key" i)) {:name (str "key" i) :desc "A small generic key."}]))
-    {:shotgun     {:name "shotgun" :desc "Fires randomly into an adjacent room, then must be dropped."}
-     :transporter {:name "transporter" :desc "A single-use emergency transporter."}
-     :portal      {:name "portal" :desc "A swirling portal. Requires 3 keys to open and win."}
-     :turret1     {:name "turret1" :desc "An automatic turret."}
-     :turret2     {:name "turret2" :desc "An automatic turret."}
-     :chest1      {:name "chest1" :desc "A locked chest. Use a key to unlock it."}
-     :chest2      {:name "chest2" :desc "A locked chest. Use a key to unlock it."}}))
-
+   (into {} (for [i (range 1 7)]
+              [(keyword (str "key" i)) {:name (str "key" i) :desc "A small generic key."}]))
+   {:shotgun     {:name "shotgun" :desc "Fires into a chosen adjacent room (once per move)."}
+    :transporter {:name "transporter" :desc "Single-use emergency transporter that warps you when entering a monster or turret room."}
+    :portal      {:name "portal" :desc "A swirling portal. Requires more than 2 keys (3+) to unlock and win."}
+    :turret1     {:name "turret1" :desc "An automatic turret."}
+    :turret2     {:name "turret2" :desc "An automatic turret."}
+    :chest1      {:name "chest1" :desc "A locked chest. Costs 1 key to open; contains a shotgun."}
+    :chest2      {:name "chest2" :desc "A locked chest. Costs 1 key to open; contains an emergency transporter."}}))
 
 (defn new-game []
-  (let [portal (rand-int maze-size)
-        key1 (rand-unique maze-size #{portal})
-        key2 (rand-unique maze-size #{portal key1})
-        key3 (rand-unique maze-size #{portal key1 key2})
-        key4 (rand-unique maze-size #{portal key1 key2 key3})
-        key5 (rand-unique maze-size #{portal key1 key2 key3 key4})
-        key6 (rand-unique maze-size #{portal key1 key2 key3 key4 key5})
+  (let [portal   (rand-int maze-size)
+        key1     (rand-unique maze-size #{portal})
+        key2     (rand-unique maze-size #{portal key1})
+        key3     (rand-unique maze-size #{portal key1 key2})
+        key4     (rand-unique maze-size #{portal key1 key2 key3})
+        key5     (rand-unique maze-size #{portal key1 key2 key3 key4})
+        key6     (rand-unique maze-size #{portal key1 key2 key3 key4 key5})
         monster1 (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6})
         monster2 (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1})
-        turret1 (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2})
-        turret2 (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1})
-        chest1 (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1 turret2})
-        chest2 (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1 turret2 chest1})
-        player (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1 turret2 chest1 chest2})
-        ]
-        {
-          :rooms (build-rooms)
-          :items init-items
-          :portal portal
-          :adventurer player
-         :key1 key1 :key2 key2 :key3 key3 :key4 key4 :key5 key5 :key6 key6
-         :monster1 monster1 :monster2 monster2
-         :turret1 turret1 :turret2 turret2
+        turret1  (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2})
+        turret2  (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1})
+        chest1   (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1 turret2})
+        chest2   (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1 turret2 chest1})
+        player   (rand-unique maze-size #{portal key1 key2 key3 key4 key5 key6 monster1 monster2 turret1 turret2 chest1 chest2})]
+    {:rooms (build-rooms)
+     :items init-items
+     :portal portal
+     :adventurer player
+     :key1 key1 :key2 key2 :key3 key3 :key4 key4 :key5 key5 :key6 key6
+     :monster1 monster1 :monster2 monster2
+     :turret1 turret1 :turret2 turret2
+     :shotgun-chest chest1 :transporter-chest chest2
+     :shotgun -1 :transporter -1
+     :alive true
+     :won false
+     :keys-held 0
+     :has-shotgun false
+     :shotgun-used-this-turn false
+     :has-transporter false}))
 
-         :shotgun-chest chest1 :transporter-chest chest2
-         :shotgun -1 :transporter -1
+;; --- Helpers ---
 
-         :alive true
+(def key-fields [:key1 :key2 :key3 :key4 :key5 :key6])
+(def dir-index {"N" 0 "E" 1 "S" 2 "W" 3})
 
-         ;; player inventory
-         :keys-held 0
-         :has-shotgun false :has-transporter false}))
+(defn keys-in-room [state pos]
+  (filter #(= (get state %) pos) key-fields))
 
-;; item id -> the state key that holds its maze position
-(def item-position-keys
-  {:key1 :key1 :key2 :key2 :key3 :key3 :key4 :key4 :key5 :key5 :key6 :key6
-   :portal :portal
-   :turret1 :turret1 :turret2 :turret2
-   :chest1 :shotgun-chest :chest2 :transporter-chest
-   :shotgun :shotgun :transporter :transporter})
+(defn hazard-in-room? [state pos]
+  (some #(= (get state %) pos) [:monster1 :monster2 :turret1 :turret2]))
 
-;; names of every item whose position matches the adventurer's
-(defn items-here
+(defn move-monsters [state]
+  (let [move-one (fn [m-pos]
+                   (if (neg? m-pos)
+                     m-pos
+                     (rand-nth (maze m-pos))))]
+    (-> state
+        (update :monster1 move-one)
+        (update :monster2 move-one))))
+
+(defn describe-room
+  "Prints full description on first visit (when :desc is non-blank), then clears :desc for short visits."
+  [state pos]
+  (let [room-id (room-keys pos)
+        room    (get-in state [:rooms room-id])]
+    (println (str "\nYou are " (:title room) "."))
+    (if-not (str/blank? (:desc room))
+      (do
+        (println (:desc room))
+        (assoc-in state [:rooms room-id :desc] ""))
+      (do
+        (println "(You have been in this room before.)")
+        state))))
+
+(defn resolve-entry
+  "Checks monster/turret hazard (auto-using emergency transporter if held), then prints room description."
   [state]
   (let [pos (:adventurer state)]
-    (for [[item loc-key] item-position-keys
-          :when (= pos (get state loc-key))]
-      (get-in state [:items item :name]))))
+    (cond
+      (and (hazard-in-room? state pos) (:has-transporter state))
+      (let [dest (rand-int maze-size)]
+        (println "\nMonster or turret in the room! Emergency transporter activates—warping to a random room!")
+        (recur (-> state
+                   (assoc :adventurer dest)
+                   (assoc :has-transporter false))))
 
-;; called on entry to a room
-(defn what-happens 
-  [state]
-  ;; print room name + description
-  ;; list objects in room
-  (let [room-id (room-keys (:adventurer state))
-         room    (get-in state [:rooms room-id])
-         objects (sort (concat (items-here state)
-                               (map name (:contents room))))]
-     ;; print room name + description
-     (println (str "You are " (:title room) "."))
-     (when-not (str/blank? (:desc room))
-       (println (:desc room)))
-     ;; list objects in room
-     (if (empty? objects)
-       (println "You see nothing of interest.")
-       (println "You see:" (str/join ", " objects)))
-     ;; clear the description so it only prints on the first visit
-     (assoc-in state [:rooms room-id :desc] "")
+      (hazard-in-room? state pos)
+      (do
+        (println "\nA monster or turret got you!")
+        (assoc state :alive false))
 
-     ;; loop until next move
-    )
-  )
+      :else
+      (describe-room state pos))))
+
+(defn print-room-alerts [state]
+  (let [pos (:adventurer state)
+        adj (set (maze pos))]
+    (when (seq (keys-in-room state pos))
+      (println "Alert: There is a key in this room!"))
+    (when (or (= (:shotgun-chest state) pos) (= (:transporter-chest state) pos))
+      (println "Alert: There is a locked chest in this room!"))
+    (when (= (:portal state) pos)
+      (println "Alert: There is a portal in this room!"))
+    (when (= (:shotgun state) pos)
+      (println "Alert: There is a dropped shotgun in this room!"))
+    (when (= (:transporter state) pos)
+      (println "Alert: There is a dropped transporter in this room!"))
+    (when (adj (:monster1 state))
+      (println "Alert: Monster 1 is in an adjacent room!"))
+    (when (adj (:monster2 state))
+      (println "Alert: Monster 2 is in an adjacent room!"))
+    (when (adj (:turret1 state))
+      (println "Alert: Turret 1 is in an adjacent room!"))
+    (when (adj (:turret2 state))
+      (println "Alert: Turret 2 is in an adjacent room!"))))
+
+(defn fire-shotgun-at [state dir-str]
+  (let [pos     (:adventurer state)
+        dir-idx (dir-index dir-str)
+        target  ((maze pos) dir-idx)
+        hit-m1? (= (:monster1 state) target)
+        hit-m2? (= (:monster2 state) target)
+        hit-t1? (= (:turret1 state) target)
+        hit-t2? (= (:turret2 state) target)]
+    (println (str "You fire the shotgun into adjacent room " target "!"))
+    (when hit-m1? (println "Monster 1 is hit and dies!"))
+    (when hit-m2? (println "Monster 2 is hit and dies!"))
+    (when hit-t1? (println "Turret 1 is hit!"))
+    (when hit-t2? (println "Turret 2 is hit!"))
+    (-> state
+        (assoc :shotgun-used-this-turn true)
+        (cond-> hit-m1? (assoc :monster1 -1))
+        (cond-> hit-m2? (assoc :monster2 -1))
+        (cond-> hit-t1? (assoc :turret1 -1))
+        (cond-> hit-t2? (assoc :turret2 -1)))))
 
 
-;; main game loop
-(defn repl [state])
- (loop [state state]
-   (if (= (:status state) :alive)
-     (do
-       (println "You are in room" (state :adventurer))
-       (println "What do you want to do? ([M]ove/[S]hoot/[Q]uit) ")
-       (let [choice (read-line)]
-         (cond (= choice "M")
-               (do (println "[N]orth, [E]ast, [S]outh, or [W]est")
-                   (let [direction (read-line)
-                         room      (cond (= direction "N") ((maze (state :adventurer)) 0)
-                                         (= direction "E") ((maze (state :adventurer)) 1)
-                                         (= direction "S") ((maze (state :adventurer)) 2)
-                                         (= direction "W") ((maze (state :adventurer)) 3))]
-                     (if room
-                       (recur (what-happens (assoc state :adventurer room)))
-                       (do (println "You can't go there.")
-                           (recur state)))))
-               (= choice "Q")  (println "Thanks for playing!")
-               ;; shoot (not implemented)
-              ;;  (= choice "S")
-              ;;  (do (println "Enter a vector of up to five rooms.")
-              ;;      (recur (what-happens (shoot state (validate-path (state :adventurer) (read-string (read-line))))))))))
-     (println "Game over."))))
+(defn print-inventory [state]
+  (println "\n--- Inventory ---")
+  (println "Keys held:" (:keys-held state))
+  (if (:has-shotgun state)
+    (println (str "Shotgun: Yes (fired this move: "
+                  (:shotgun-used-this-turn state) ") - "
+                  (get-in state [:items :shotgun :desc])))
+    (println "Shotgun: No"))
+  (if (:has-transporter state)
+    (println (str "Emergency transporter: Yes - "
+                  (get-in state [:items :transporter :desc])))
+    (println "Emergency transporter: No"))
+  (println "-----------------"))
 
 
-(defn -main 
-  "Initialize the adventure.  Run with `clojure -M:run`."
+
+;; --- Main Game Loop ---
+
+(defn repl [init-state]
+  (loop [state (describe-room init-state (:adventurer init-state))]
+    (cond
+      (:won state)
+      (println "\nYou unlocked the portal! YOU WIN!")
+
+      (not (:alive state))
+      (println "\nGame over.")
+
+      :else
+      (let [pos (:adventurer state)]
+        (print-room-alerts state)
+        (println "Commands: [N/E/S/W] Move | [I] Inventory | [K] Take Key | [G] Take Shotgun | [T] Take Transporter | [O] Open Chest | [P] Unlock Portal | [F] Fire Shotgun | [Q] Quit")
+        (print "> ")
+        (flush)
+        (let [input (str/upper-case (str/trim (or (read-line) "Q")))]
+          (cond
+            ;; Move NSEW -> monsters move -> resolve hazard/transporter & room description -> reset per-move shotgun flag
+            (contains? dir-index input)
+            (let [next-room ((maze pos) (dir-index input))
+                  next-state (-> state
+                                 (assoc :adventurer next-room)
+                                 move-monsters
+                                 resolve-entry
+                                 (assoc :shotgun-used-this-turn false))]
+              (recur next-state))
+
+            (= input "I")
+            (do
+              (print-inventory state)
+              (recur state))
+
+            ;; Pick up key in room
+            (= input "K")
+            (if-let [k (first (keys-in-room state pos))]
+              (do
+                (println "You picked up a key.")
+                (recur (-> state
+                           (assoc k -1)
+                           (update :keys-held inc))))
+              (do
+                (println "There is no key in this room.")
+                (recur state)))
+
+            ;; Pick up shotgun in room (drop transporter if held)
+            (= input "G")
+            (if (= (:shotgun state) pos)
+              (do
+                (println "You picked up the shotgun.")
+                (when (:has-transporter state)
+                  (println "You dropped your emergency transporter in this room."))
+                (recur (-> state
+                           (assoc :shotgun -1)
+                           (assoc :has-shotgun true)
+                           (cond-> (:has-transporter state)
+                             (assoc :has-transporter false :transporter pos)))))
+              (do
+                (println "There is no shotgun in this room.")
+                (recur state)))
+
+            ;; Pick up transporter in room (drop shotgun if held)
+            (= input "T")
+            (if (= (:transporter state) pos)
+              (do
+                (println "You picked up the emergency transporter.")
+                (when (:has-shotgun state)
+                  (println "You dropped your shotgun in this room."))
+                (recur (-> state
+                           (assoc :transporter -1)
+                           (assoc :has-transporter true)
+                           (cond-> (:has-shotgun state)
+                             (assoc :has-shotgun false :shotgun pos)))))
+              (do
+                (println "There is no transporter in this room.")
+                (recur state)))
+
+            ;; Open chest1 or chest2 when keys-held > 0 (consumes 1 key)
+            (= input "O")
+            (cond
+              (<= (:keys-held state) 0)
+              (do
+                (println "You need at least 1 key to open a chest.")
+                (recur state))
+
+              (= (:shotgun-chest state) pos)
+              (do
+                (println "You opened Chest 1! Shotgun is now in this room. (-1 key)")
+                (recur (-> state
+                           (assoc :shotgun-chest -1)
+                           (assoc :shotgun pos)
+                           (update :keys-held dec))))
+
+              (= (:transporter-chest state) pos)
+              (do
+                (println "You opened Chest 2! Transporter is now in this room. (-1 key)")
+                (recur (-> state
+                           (assoc :transporter-chest -1)
+                           (assoc :transporter pos)
+                           (update :keys-held dec))))
+
+              :else
+              (do
+                (println "There is no chest in this room.")
+                (recur state)))
+
+            ;; Unlock portal when portal in room and keys-held > 2
+            (= input "P")
+            (cond
+              (not= (:portal state) pos)
+              (do
+                (println "There is no portal in this room.")
+                (recur state))
+
+              (<= (:keys-held state) 2)
+              (do
+                (println "You need more than 2 keys (at least 3) to unlock the portal.")
+                (recur state))
+
+              :else
+              (recur (assoc state :won true)))
+
+            ;; Fire shotgun into a chosen adjacent room (once per move; stops working if a monster dies)
+            (= input "F")
+            (cond
+              (not (:has-shotgun state))
+              (do
+                (println "You do not have the shotgun.")
+                (recur state))
+
+              (:shotgun-used-this-turn state)
+              (do
+                (println "You already fired the shotgun this move.")
+                (recur state))
+
+              :else
+              (do
+                (println "Choose adjacent room to shoot: [N]orth, [E]ast, [S]outh, or [W]est")
+                (print "Direction> ")
+                (flush)
+                (let [dir-choice (str/upper-case (str/trim (or (read-line) "")))]
+                  (if (contains? dir-index dir-choice)
+                    (recur (fire-shotgun-at state dir-choice))
+                    (do
+                      (println "Invalid direction.")
+                      (recur state))))))
+
+            (= input "Q")
+            (println "Thanks for playing!")
+
+            :else
+            (do
+              (println "Unknown command.")
+              (recur state))))))))
+
+(defn -main
+  "Initialize the adventure. Run with `clojure -M:run`."
   []
-  (repl(new-game)))
+  (repl (new-game)))
 
-  ;; [& args]
-  ;; (loop [state init-state]
-  ;;   (let [state (status state)
-  ;;         _ (println "What do you want to do?")
-  ;;         _ (print "> ")
-  ;;         _ (flush)
-  ;;         line (read-line)]
-  ;;     (if (nil? line)                   ; end of input (Ctrl+D)
-  ;;       (quit state)
-  ;;       (let [new-state (respond state (canonicalize line))]
-  ;;         (when-not (:done new-state)
-  ;;           (recur (update-in new-state [:adventurer :tick] inc))))))))
