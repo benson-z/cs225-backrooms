@@ -1,4 +1,4 @@
-(ns backrooms.core
+(ns adventure.core
   (:require [clojure.string :as str]
             [clojure.core.match :refer [match]]))
 
@@ -113,7 +113,7 @@
      :shotgun-used-this-turn false
      :has-transporter false}))
 
-;; --- Helpers ---
+;; Helpers
 
 (def key-fields [:key1 :key2 :key3 :key4 :key5 :key6])
 (def dir-index {"N" 0 "E" 1 "S" 2 "W" 3})
@@ -124,11 +124,16 @@
 (defn hazard-in-room? [state pos]
   (some #(= (get state %) pos) [:monster1 :monster2 :turret1 :turret2]))
 
+(defn rand-nth-unique
+  [m-pos exclude]
+  (let [pick (rand-nth m-pos)]
+    (if (exclude pick) (rand-nth-unique m-pos exclude) pick)))
+
 (defn move-monsters [state]
   (let [move-one (fn [m-pos]
                    (if (neg? m-pos)
                      m-pos
-                     (rand-nth (maze m-pos))))]
+                     (rand-nth-unique (maze m-pos) #{(:adventurer state)})))]
     (-> state
         (update :monster1 move-one)
         (update :monster2 move-one))))
@@ -154,14 +159,14 @@
     (cond
       (and (hazard-in-room? state pos) (:has-transporter state))
       (let [dest (rand-int maze-size)]
-        (println "\nMonster or turret in the room! Emergency transporter activates—warping to a random room!")
+        (println "\nEMERGENCY TRANSPORTER ACTIVATED. TELEPORTING TO RANDOM ROOM.")
         (recur (-> state
                    (assoc :adventurer dest)
                    (assoc :has-transporter false))))
 
       (hazard-in-room? state pos)
       (do
-        (println "\nA monster or turret got you!")
+        (println "\nYou died.")
         (assoc state :alive false))
 
       :else
@@ -171,23 +176,23 @@
   (let [pos (:adventurer state)
         adj (set (maze pos))]
     (when (seq (keys-in-room state pos))
-      (println "Alert: There is a key in this room!"))
+      (println "There is a key in this room"))
     (when (or (= (:shotgun-chest state) pos) (= (:transporter-chest state) pos))
-      (println "Alert: There is a locked chest in this room!"))
+      (println "There is a locked chest in this room"))
     (when (= (:portal state) pos)
-      (println "Alert: There is a portal in this room!"))
+      (println "There is a portal in this room"))
     (when (= (:shotgun state) pos)
-      (println "Alert: There is a dropped shotgun in this room!"))
+      (println "There is a dropped shotgun in this room"))
     (when (= (:transporter state) pos)
-      (println "Alert: There is a dropped transporter in this room!"))
+      (println "There is a dropped transporter in this room"))
     (when (adj (:monster1 state))
-      (println "Alert: Monster 1 is in an adjacent room!"))
+      (println "You hear a growl in an adjacent room"))
     (when (adj (:monster2 state))
-      (println "Alert: Monster 2 is in an adjacent room!"))
+      (println "You hear a growl in an adjacent room"))
     (when (adj (:turret1 state))
-      (println "Alert: Turret 1 is in an adjacent room!"))
+      (println "You hear a turret nearby"))
     (when (adj (:turret2 state))
-      (println "Alert: Turret 2 is in an adjacent room!"))))
+      (println "You hear a turret nearby"))))
 
 (defn fire-shotgun-at [state dir-str]
   (let [pos     (:adventurer state)
@@ -198,10 +203,10 @@
         hit-t1? (= (:turret1 state) target)
         hit-t2? (= (:turret2 state) target)]
     (println (str "You fire the shotgun into adjacent room " target "!"))
-    (when hit-m1? (println "Monster 1 is hit and dies!"))
-    (when hit-m2? (println "Monster 2 is hit and dies!"))
-    (when hit-t1? (println "Turret 1 is hit!"))
-    (when hit-t2? (println "Turret 2 is hit!"))
+    (when hit-m1? (println "You killed a monster!"))
+    (when hit-m2? (println "You killed a monster!"))
+    (when hit-t1? (println "You destroyed a turret!"))
+    (when hit-t2? (println "You destroyed a turret!"))
     (-> state
         (assoc :shotgun-used-this-turn true)
         (cond-> hit-m1? (assoc :monster1 -1))
@@ -226,7 +231,7 @@
 
 
 
-;; --- Main Game Loop ---
+;; Main Game Loop
 
 (defn repl [init-state]
   (loop [state (describe-room init-state (:adventurer init-state))]
@@ -240,7 +245,9 @@
       :else
       (let [pos (:adventurer state)]
         (print-room-alerts state)
-        (println "Commands: [N/E/S/W] Move | [I] Inventory | [K] Take Key | [G] Take Shotgun | [T] Take Transporter | [O] Open Chest | [P] Unlock Portal | [F] Fire Shotgun | [Q] Quit")
+        (println "Commands:
+[N/E/S/W] Move | [I] Inventory | [K] Take Key | [G] Take Shotgun | [T] Take Transporter |
+[O] Open Chest | [P] Unlock Portal | [F] Fire Shotgun | [Q] Quit")
         (print "> ")
         (flush)
         (let [input (str/upper-case (str/trim (or (read-line) "Q")))]
@@ -250,8 +257,8 @@
             (let [next-room ((maze pos) (dir-index input))
                   next-state (-> state
                                  (assoc :adventurer next-room)
-                                 move-monsters
                                  resolve-entry
+                                 move-monsters 
                                  (assoc :shotgun-used-this-turn false))]
               (recur next-state))
 
@@ -314,7 +321,7 @@
 
               (= (:shotgun-chest state) pos)
               (do
-                (println "You opened Chest 1! Shotgun is now in this room. (-1 key)")
+                (println "You opened a chest. Shotgun is now in this room. (-1 key)")
                 (recur (-> state
                            (assoc :shotgun-chest -1)
                            (assoc :shotgun pos)
@@ -322,7 +329,7 @@
 
               (= (:transporter-chest state) pos)
               (do
-                (println "You opened Chest 2! Transporter is now in this room. (-1 key)")
+                (println "You opened a chest. Transporter is now in this room. (-1 key)")
                 (recur (-> state
                            (assoc :transporter-chest -1)
                            (assoc :transporter pos)
@@ -383,7 +390,28 @@
               (recur state))))))))
 
 (defn -main
-  "Initialize the adventure. Run with `clojure -M:run`."
+  "Initialize the adventure. Run with `clojure -M:run`." 
   []
+  (println "
+\"If you're not careful and you noclip out of reality in the wrong areas,
+you'll end up in the Backrooms, 
+where it's nothing but the stink of old moist carpet, the madness of mono-yellow, 
+the endless background noise of fluorescent lights at maximum hum-buzz, 
+and approximately six hundred million square miles of randomly segmented empty rooms to be trapped in. 
+God save you if you hear something wandering around nearby, because it sure as hell has heard you\"
+— First online description of the Backrooms, anonymous
+            
+You have just fallen into the Backrooms. Each room you find yourself in feels like something you've seen before, but dead and uncanny. You are not safe.
+
+GAME RULES:
+ - You don't know where you are, but you know the rooms you have visited before.
+ - There is danger lurking. Humanoid monsters are abound, as well as turrets left by a company exploring the Backrooms.
+ - You can hear both monsters and turrets when they are in adjacent rooms.
+ - Monsters can move around each time you move. Turrets do not.
+ - The company has also left survival tools behind. You need to first forage for keys to use these tools.
+ -  Getting a key can allow you to unlock a chest which may have a shotgun which you can fire into adjacent rooms, or a one-time emergency transporter.
+ - You can only hold one tool (either shotgun or transporter) at any time.
+ - If you are in a situation where you would otherwise die, the emergency transporter will teleport you to a random room, possibly a dangerous one.
+ - Getting 3 keys will allow you to use and unlock a portal, which is the only way you are guaranteed to survive, thereby winning the game.")
   (repl (new-game)))
 
